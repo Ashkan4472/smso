@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.provider.Telephony
 import io.flutter.embedding.android.FlutterActivity
@@ -27,6 +28,9 @@ class MainActivity : FlutterActivity() {
                 "requestRead" ->
                     if (checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) result.success(true)
                     else { pending = result; requestPermissions(arrayOf(Manifest.permission.READ_SMS), REQ_PERM) }
+                "contacts" ->
+                    if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) bg(result) { contacts() }
+                    else { pending = result; requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS) }
                 "isDefault" -> result.success(isDefault())
                 "requestDefault" ->
                     if (isDefault()) result.success(true)
@@ -77,6 +81,21 @@ class MainActivity : FlutterActivity() {
         return out
     }
 
+    private fun contacts(): Map<String, String> {
+        val out = HashMap<String, String>()
+        contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME),
+            null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val n = c.getString(0); val d = c.getString(1)
+                if (n != null && d != null) out[n] = d
+            }
+        }
+        return out
+    }
+
     private fun bg(result: MethodChannel.Result, f: () -> Any?) = Thread {
         try { val v = f(); runOnUiThread { result.success(v) } }
         catch (e: Exception) { runOnUiThread { result.error("smso", e.message, null) } }
@@ -84,7 +103,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, perms, grants)
-        if (code == REQ_PERM) take()?.success(grants.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        val ok = grants.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        when (code) {
+            REQ_PERM -> take()?.success(ok)
+            REQ_CONTACTS -> take()?.let { r -> if (ok) bg(r) { contacts() } else r.success(emptyMap<String, String>()) }
+        }
     }
 
     @Deprecated("startActivityForResult is enough for one role request")
@@ -95,7 +118,7 @@ class MainActivity : FlutterActivity() {
 
     private fun take() = pending.also { pending = null }
 
-    companion object { const val REQ_PERM = 1; const val REQ_ROLE = 2 }
+    companion object { const val REQ_PERM = 1; const val REQ_ROLE = 2; const val REQ_CONTACTS = 3 }
 }
 
 /** While SMSO is the default SMS app, nobody else stores incoming SMS: we must, or they are lost. */

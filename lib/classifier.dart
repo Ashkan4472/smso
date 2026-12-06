@@ -4,7 +4,7 @@ enum Verdict { ad, unsure, keep }
 
 enum Mode { rules, model, both }
 
-const adThreshold = 0.8;
+const adThreshold = 0.5;
 const keepThreshold = 0.3;
 
 Verdict verdictOf(double pAd) => pAd >= adThreshold
@@ -140,8 +140,8 @@ class NaiveBayes {
   }
 }
 
-/// Combines rules and model. Mode.both averages them, which is deliberately
-/// conservative: both must lean "ad" to reach the ad threshold.
+/// Combines rules and model. Mode.both averages them, so a confident
+/// "keep" from one side pulls the other back toward unsure.
 double combine(Mode mode, double rule, double? model) {
   if (model == null || mode == Mode.rules) return rule;
   return mode == Mode.model ? model : (rule + model) / 2;

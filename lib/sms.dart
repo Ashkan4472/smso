@@ -22,6 +22,22 @@ class Sms {
   String get key => '$address|$date';
 }
 
+/// Digits-only key for matching numbers across formats: last 10 digits, or '' if under 7.
+String phoneKey(String address) {
+  final d = StringBuffer();
+  for (final c in address.runes) {
+    if (c >= 0x30 && c <= 0x39) {
+      d.writeCharCode(c);
+    } else if (c >= 0x6F0 && c <= 0x6F9) {
+      d.writeCharCode(c - 0x6F0 + 0x30);
+    } else if (c >= 0x660 && c <= 0x669) {
+      d.writeCharCode(c - 0x660 + 0x30);
+    }
+  }
+  final s = d.toString();
+  return s.length < 7 ? '' : s.substring(s.length - 10 < 0 ? 0 : s.length - 10);
+}
+
 /// Kotlin side: android/app/src/main/kotlin/dev/ashkan/smso/MainActivity.kt
 class SmsApi {
   static const _ch = MethodChannel('smso');
@@ -35,6 +51,17 @@ class SmsApi {
   static Future<void> openDefaultApps() => _ch.invokeMethod('openDefaultApps');
   static Future<String> filesDir() async =>
       (await _ch.invokeMethod<String>('filesDir'))!;
+
+  /// Contact names keyed by [phoneKey]; empty if permission is denied.
+  static Future<Map<String, String>> contacts() async {
+    final raw = await _ch.invokeMapMethod<String, String>('contacts') ?? {};
+    final out = <String, String>{};
+    raw.forEach((n, name) {
+      final k = phoneKey(n);
+      if (k.isNotEmpty) out[k] = name;
+    });
+    return out;
+  }
 
   static Future<List<Sms>> list() async =>
       (await _ch.invokeListMethod<Map>('list'))!.map(Sms.fromJson).toList();
