@@ -20,6 +20,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
+    private var roleResult: MethodChannel.Result? = null // separate so contacts/read requests cannot steal it
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -32,9 +33,10 @@ class MainActivity : FlutterActivity() {
                     if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) bg(result) { contacts() }
                     else { pending = result; requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS) }
                 "isDefault" -> result.success(isDefault())
+                "defaultInfo" -> result.success(diag())
                 "requestDefault" ->
                     if (isDefault()) result.success(true)
-                    else { pending = result; startActivityForResult(defaultSmsIntent(), REQ_ROLE) }
+                    else { roleResult = result; startActivityForResult(defaultSmsIntent(), REQ_ROLE) }
                 "openDefaultApps" -> { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)); result.success(null) }
                 "filesDir" -> result.success(filesDir.absolutePath)
                 "list" -> bg(result) { list() }
@@ -59,7 +61,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun isDefault() = Telephony.Sms.getDefaultSmsPackage(this) == packageName
+    // RoleManager is authoritative on Q+; getDefaultSmsPackage can lag or be wrong on some OEMs.
+    private fun isDefault() =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
+        else Telephony.Sms.getDefaultSmsPackage(this) == packageName
+
+    private fun diag() = "role=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isDefault() else "n/a"}, " +
+        "default=${Telephony.Sms.getDefaultSmsPackage(this)}"
 
     private fun defaultSmsIntent(): Intent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
@@ -113,7 +122,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("startActivityForResult is enough for one role request")
     override fun onActivityResult(code: Int, res: Int, data: Intent?) {
         super.onActivityResult(code, res, data)
-        if (code == REQ_ROLE) take()?.success(isDefault())
+        if (code == REQ_ROLE) { roleResult?.success(res == RESULT_OK || isDefault()); roleResult = null }
     }
 
     private fun take() = pending.also { pending = null }

@@ -46,6 +46,8 @@ class SmsApi {
       await _ch.invokeMethod<bool>('requestRead') ?? false;
   static Future<bool> isDefault() async =>
       await _ch.invokeMethod<bool>('isDefault') ?? false;
+  static Future<String> defaultInfo() async =>
+      await _ch.invokeMethod<String>('defaultInfo') ?? '';
   static Future<bool> requestDefault() async =>
       await _ch.invokeMethod<bool>('requestDefault') ?? false;
   static Future<void> openDefaultApps() => _ch.invokeMethod('openDefaultApps');

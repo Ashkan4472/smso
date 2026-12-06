@@ -46,6 +46,7 @@ class AppState extends ChangeNotifier {
   Mode mode = Mode.both;
   List<Sms> all = [];
   bool loading = true, isDefault = false;
+  String defaultInfo = '';
   String? error;
   Map<String, String> contacts = {};
   // Precomputed in _rescore: verdict -> sender groups, biggest first.
@@ -79,6 +80,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _refresh() async {
     isDefault = await SmsApi.isDefault();
+    defaultInfo = await SmsApi.defaultInfo();
     all = await SmsApi.list();
     for (final m in all) {
       _rule.putIfAbsent(m.key, () => ruleScore(m.address, m.body));
@@ -252,6 +254,7 @@ class Home extends StatelessWidget {
                   Text(s.isDefault
                       ? 'New SMS are saved silently, without notifications. Switch back to your normal SMS app when you finish cleaning up.'
                       : 'Only needed while deleting. SMSO asks for it when you delete.'),
+                  Text('System: ${s.defaultInfo}', style: theme.textTheme.bodySmall),
                   if (s.isDefault)
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
