@@ -33,12 +33,13 @@ needs labels the user has not given yet.
 - Rules (`lib/classifier.dart`): Iranian panel senders (1000, 2000, 3000, 5000, 9821 prefixes),
   opt-out text (`لغو 11`, `unsubscribe`), links, ad words. Negative weights for OTP codes, bank
   transactions, and personal numbers.
-- Model: multinomial naive Bayes trained on the user's labels, with a minimum of 10 per class.
+- Model: multinomial naive Bayes trained on the user's labels (on the phone only), with a minimum of 10 per class.
   Features are words, digit runs collapsed, sender address, sender kind, and a link flag.
 - Modes: Rules, Model, Both. Both averages the two, which is deliberately conservative: both must
   lean ad to reach the ad threshold.
-- Thresholds: ad at or above 0.8, keep at or below 0.3, otherwise unsure.
-- User labels always override the computed verdict.
+- Thresholds (v0.2.0): ad at or above 0.5, keep at or below 0.3, otherwise unsure (0.3 to 0.5).
+  Before v0.2.0 the ad threshold was 0.8.
+- User labels override the computed verdict, except for saved contacts (see decision 9).
 
 **Consequences:** Works before any labels, using rules only. The model improves with use. Rule
 weights are hand-tuned and need updating when new ad patterns appear. The model is not saved; it
@@ -48,9 +49,10 @@ is retrained from labels on each start.
 
 **Context:** Ads cluster by sender. Reviewing 4,000 messages one by one is too slow.
 
-**Decision:** The main review lists senders. A sender page shows its messages with per-message
-thumbs and sender-level *All ads* and *Keep all*. Delete takes only messages with verdict ad, after
-a confirm dialog that shows the count and sender count.
+**Decision:** The review has Ad / Unsure / Keep tabs, each listing sender cards that expand to their
+messages, with search. Per-message thumbs and sender-level *All ads* and *Keep all* remain. Home shows
+stat cards that open the matching tab. Delete takes only messages with verdict ad, after a confirm
+dialog that shows the count and sender count.
 
 **Consequences:** One decision often covers many messages. A sender that mixes ads and real messages
 needs per-message thumbs.
@@ -102,6 +104,27 @@ keystore held in repo secrets, and attaches it to a GitHub Release.
 
 **Consequences:** Keystore never enters the repo. Workflow: `.github/workflows/release.yml`.
 Local release builds without the keystore env vars fall back to debug signing.
+
+## 9. Saved contacts are always kept and never deleted
+
+**Context:** Messages from people the user knows must never be classified as ad, even when the model or
+a label says otherwise. Matching by name is needed for the contact list, and phone numbers come in
+many formats.
+
+**Decision:**
+- `READ_CONTACTS` is requested after SMS permission. Contacts are read on each load (*Reload*).
+- Numbers are compared by their last 10 digits (`phoneKey` in `lib/sms.dart`; Persian and Arabic digits
+  are normalized). Numbers with fewer than 7 digits are not matched.
+- A message from a saved contact has verdict keep, whatever its label or score. The delete path
+  excludes these messages too (defence in depth).
+
+**Consequences:**
+- Known people are never deleted, even if their messages look like ads.
+- **Limitation:** if contacts permission is denied, nothing is protected by name and the app says so
+  only in its behavior, not in a banner.
+- **Limitation:** an ad sent from a number saved as a contact is kept. The user must remove the contact to clean it.
+- Matching on 10 digits can rarely pair two different numbers that share their last 10 digits across
+  country codes.
 
 ## Open questions and future work
 
