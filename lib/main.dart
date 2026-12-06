@@ -192,13 +192,36 @@ const verdictColor = {
   Verdict.keep: Colors.green,
 };
 
-Future<void> run(BuildContext context, Future<String> Function() f) async {
+/// Runs [f] under a blocking progress dialog, then shows its result.
+/// Navigator and messenger are taken before any await so the result cannot be lost.
+Future<void> run(BuildContext context, Future<String> Function() f, {String? busy}) async {
   final messenger = ScaffoldMessenger.of(context);
-  try {
-    messenger.showSnackBar(SnackBar(content: Text(await f())));
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('$e')));
+  final nav = Navigator.of(context, rootNavigator: true);
+  if (busy != null) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 20),
+            Expanded(child: Text(busy)),
+          ]),
+        ),
+      ),
+    );
   }
+  String msg;
+  try {
+    msg = await f();
+  } catch (e) {
+    msg = '$e';
+  }
+  if (busy != null) nav.pop();
+  messenger.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 8)));
 }
 
 class Home extends StatelessWidget {
@@ -309,7 +332,8 @@ class Home extends StatelessWidget {
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => run(context,
-                  () async => 'Restored ${await s.restoreLast()} messages.'),
+                  () async => 'Restored ${await s.restoreLast()} messages.',
+                  busy: 'Restoring messages...'),
               icon: const Icon(Icons.restore),
               label: const Text('Restore last deletion'),
             ),
@@ -371,7 +395,12 @@ Future<void> confirmDelete(BuildContext context, AppState s, List<Sms> ms) async
     ),
   );
   if (ok == true && context.mounted) {
-    await run(context, () async => 'Deleted ${await s.delete(ms)} messages.');
+    await run(context, () async {
+      final n = await s.delete(ms);
+      var msg = 'Deleted $n of ${ms.length} messages.';
+      if (n < ms.length) msg += ' Some were not deleted. System: ${await SmsApi.defaultInfo()}';
+      return msg;
+    }, busy: 'Deleting ${ms.length} messages...');
   }
 }
 

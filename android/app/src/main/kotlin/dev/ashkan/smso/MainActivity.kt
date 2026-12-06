@@ -41,8 +41,12 @@ class MainActivity : FlutterActivity() {
                 "filesDir" -> result.success(filesDir.absolutePath)
                 "list" -> bg(result) { list() }
                 "delete" -> bg(result) {
-                    call.arguments<List<Number>>()!!.sumOf {
-                        contentResolver.delete(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, it.toLong()), null, null)
+                    call.arguments<List<Number>>()!!.map { it.toLong() }.chunked(300).sumOf { ch ->
+                        val n = contentResolver.delete(Telephony.Sms.CONTENT_URI,
+                            "_id IN (${ch.joinToString(",") { "?" }})", ch.map { it.toString() }.toTypedArray())
+                        if (n > 0) n else ch.sumOf { // fallback: one by one
+                            contentResolver.delete(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, it), null, null)
+                        }
                     }
                 }
                 "restore" -> bg(result) {
