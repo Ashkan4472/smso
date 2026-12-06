@@ -49,6 +49,7 @@ app.*.map.json
 
 # Personal data: SMS exports, labels, backups, keystores. Never commit. (Public repo.)
 /data/
+/.smso/
 *.jks
 *.keystore
 key.properties

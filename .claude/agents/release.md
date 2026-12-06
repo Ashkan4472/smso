@@ -10,7 +10,7 @@ Claude or AI in commits, tags, or release notes.
   release APK, and attaches it to a GitHub release.
 - Signing: android/app/build.gradle.kts reads env SMSO_KEYSTORE (path) and SMSO_KEYSTORE_PASSWORD
   (PKCS12, alias `smso`). Repo secrets: KEYSTORE_B64 and KEYSTORE_PASSWORD. The keystore lives
-  outside the repo in ~/.smso/. Never commit it, and never print the password.
+  in ./.smso/ (gitignored). Never commit it, and never print the password.
 - Version: pubspec.yaml `version: X.Y.Z+N`, tag `vX.Y.Z`.
 - Releasing: bump the version, commit, tag, push, then `gh run watch` until the release has the APK.
 Report the result and the release URL.
